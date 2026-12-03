@@ -69,15 +69,20 @@ export function drawHUD(ctx, race, cars, player, muted, trackCount) {
   ctx.fillText(`BEST ${formatTime(race.bestLap)}${muted ? '  ·  MUTED (M)' : '  ·  M mute'}`, W - 16, 42);
 
   // Standings strip along the bottom of the bar: who is where, live.
+  // It sits over light sand, so it gets its own dark pill to stay readable.
   const order = standings(cars, trackCount);
   ctx.textAlign = 'left';
   ctx.font = '700 12px Arial, sans-serif';
+  const stripLabels = order.map((c, i) => `${i + 1}. ${c.name}`);
+  let stripW = 44 + 8;
+  stripLabels.forEach((label) => { stripW += 14 + ctx.measureText(label).width + 18; });
+  pill(ctx, 8, BAR_H + 4, stripW, 26, 'rgba(12, 14, 22, 0.72)');
   let sx = 16;
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.fillText('FIELD', sx, BAR_H + 16);
   sx += 44;
   order.forEach((c, i) => {
-    const label = `${i + 1}. ${c.name}`;
+    const label = stripLabels[i];
     ctx.fillStyle = c.color;
     ctx.fillRect(sx, BAR_H + 9, 10, 10);
     ctx.fillStyle = c === player ? '#ffffff' : 'rgba(255,255,255,0.85)';
@@ -101,7 +106,7 @@ function centrePanel(ctx, x, y, w, h) {
   ctx.stroke();
 }
 
-export function drawTitle(ctx, cars) {
+export function drawTitle(ctx, cars, selected) {
   overlay(ctx, 0.55);
   centrePanel(ctx, 290, 110, 700, 470);
   const cx = ctx.canvas.width / 2;
@@ -113,7 +118,8 @@ export function drawTitle(ctx, cars) {
   ctx.fillStyle = '#ffffff';
   ctx.font = '600 18px Arial, sans-serif';
   ctx.fillText('A top-down desert grand prix  ·  3 laps  ·  4 cars  ·  1 hairpin', cx, 210);
-  // Car line-up.
+  // Car line-up: pick your car with ← → or a click. Each car handles
+  // differently — top speed, launch, brakes and grip are all its own.
   ctx.font = '700 14px Arial, sans-serif';
   cars.forEach((c, i) => {
     const x = cx - 210 + i * 140;
@@ -121,23 +127,43 @@ export function drawTitle(ctx, cars) {
     ctx.beginPath();
     ctx.roundRect(x - 42, 250, 84, 40, 10);
     ctx.fill();
+    if (i === selected) {
+      ctx.strokeStyle = '#ffd23f';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(x - 42, 250, 84, 40, 10);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      ctx.moveTo(x, 244); ctx.lineTo(x - 7, 234); ctx.lineTo(x + 7, 234);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.fillStyle = '#ffffff';
     ctx.fillText(`${c.number}  ${c.name}`, x, 270);
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
     ctx.font = '600 11px Arial, sans-serif';
     ctx.fillText(c.blurb, x, 304);
+    // Two short stat lines so neighbouring cars never run into each other.
+    ctx.fillStyle = i === selected ? '#ffd23f' : 'rgba(255,255,255,0.6)';
+    ctx.font = '600 10px Arial, sans-serif';
+    ctx.fillText(`TOP ${c.stats.topSpeed} · ACC ${c.stats.accel}`, x, 320);
+    ctx.fillText(`GRIP ${c.stats.grip.toFixed(2)} · BRAKE ${c.stats.brake}`, x, 334);
     ctx.font = '700 14px Arial, sans-serif';
   });
   ctx.fillStyle = '#ffffff';
   ctx.font = '600 16px Arial, sans-serif';
-  ctx.fillText('W / ↑  accelerate      S / ↓  brake & reverse', cx, 340);
-  ctx.fillText('A D / ← →  steer      P  pause      M  mute      R  restart', cx, 366);
+  ctx.fillText('W / ↑  accelerate      S / ↓  brake & reverse', cx, 360);
+  ctx.fillText('A D / ← →  steer      P  pause      M  mute      R  restart', cx, 386);
   ctx.fillStyle = '#ffd23f';
   ctx.font = '700 15px Arial, sans-serif';
-  ctx.fillText('Brake early for the hairpin — late braking costs the race.', cx, 404);
+  ctx.fillText('Brake early for the hairpin — late braking costs the race.', cx, 414);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.font = '600 13px Arial, sans-serif';
+  ctx.fillText('← → or click a car to choose it — each car handles differently', cx, 438);
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 22px Arial, sans-serif';
-  ctx.fillText('Press ENTER or click to race', cx, 452);
+  ctx.fillText('Press ENTER or click to race', cx, 462);
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.font = '600 12px Arial, sans-serif';
   ctx.fillText('Finish all 3 laps to see your result. Best lap is tracked.', cx, 500);
@@ -173,7 +199,7 @@ export function drawCountdown(ctx, race) {
   ctx.fillText(label, cx, cy + 40);
   ctx.font = '600 18px Arial, sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.fillText('Hold W to launch — do not jump the start', cx, cy + 130);
+  ctx.fillText('Hold W to launch on GO!', cx, cy + 130);
 }
 
 export function drawPaused(ctx) {

@@ -8,6 +8,17 @@ import { TRACK_HALF_WIDTH, trackDistance } from './track.js';
 export const MAX_SPEED = 330;
 export const KMH_PER_PX = 0.55;
 
+// Player handling per car, keyed by name. YOU (the amber coupe) keeps the
+// original numbers exactly (330 / 220 / 460 / 1.00) so the default car
+// drives exactly as before; the other three trade top speed, launch,
+// braking and grip against each other so each car plays differently.
+export const CAR_STATS = {
+  YOU: { topSpeed: 330, accel: 220, brake: 460, grip: 1.00 },
+  VEX: { topSpeed: 312, accel: 258, brake: 470, grip: 1.04 },
+  NOVA: { topSpeed: 348, accel: 198, brake: 540, grip: 0.94 },
+  JUNO: { topSpeed: 322, accel: 196, brake: 430, grip: 1.12 },
+};
+
 export function kmh(speed) {
   return Math.round(Math.abs(speed) * KMH_PER_PX);
 }
@@ -49,19 +60,6 @@ export function createCar(def, track, gridSlot) {
   };
 }
 
-export function placeCarAt(car, track, idx, lap, speed) {
-  const s = track.samples[((idx % track.count) + track.count) % track.count];
-  car.x = s.x;
-  car.y = s.y;
-  car.angle = s.angle;
-  car.speed = speed;
-  car.idx = ((idx % track.count) + track.count) % track.count;
-  car.prevIdx = car.idx;
-  car.lap = lap;
-  car.gate = 3;
-  car.slide = 0;
-}
-
 // Clamp a car back inside the road after it runs wide. Returns true when a
 // scrape happened (speed loss + sparks belong to the caller).
 export function clampToTrack(car, track) {
@@ -80,19 +78,21 @@ export function clampToTrack(car, track) {
 
 // Player physics: throttle, brake/reverse, speed-sensitive steering, drift on
 // hard cornering, off-track slowdown and wall scrapes. input is {up, down,
-// left, right} booleans. fx collects skid marks, sparks and dust.
-export function updatePlayerCar(car, input, track, dt, fx) {
+// left, right} booleans. fx collects skid marks, sparks and dust. stats is
+// the selected car's CAR_STATS entry (topSpeed, accel, brake, grip).
+export function updatePlayerCar(car, input, track, dt, fx, stats) {
+  const s = stats || CAR_STATS[car.name] || CAR_STATS.YOU;
   const wasScraped = car.scraped;
   car.scraped = false;
   const d = trackDistance(track, car.x, car.y, car.idx);
   car.idx = d.index;
   car.offTrack = d.dist > TRACK_HALF_WIDTH + 2;
-  const grip = car.offTrack ? 0.45 : 1;
-  const topSpeed = car.offTrack ? 90 : MAX_SPEED;
+  const grip = (car.offTrack ? 0.45 : 1) * s.grip;
+  const topSpeed = car.offTrack ? 90 : s.topSpeed;
 
-  if (input.up) car.speed += 220 * grip * dt;
+  if (input.up) car.speed += s.accel * grip * dt;
   if (input.down) {
-    if (car.speed > 8) car.speed -= 460 * dt;
+    if (car.speed > 8) car.speed -= s.brake * dt;
     else car.speed -= 160 * dt; // reverse
   }
   if (!input.up && !input.down) car.speed -= car.speed * 0.45 * dt;
@@ -102,7 +102,7 @@ export function updatePlayerCar(car, input, track, dt, fx) {
 
   const steer = (input.left ? -1 : 0) + (input.right ? 1 : 0);
   const speedFactor = Math.min(Math.abs(car.speed) / 150, 1);
-  const turnRate = 2.9 * speedFactor * (1 - 0.35 * Math.abs(car.speed) / MAX_SPEED) * grip;
+  const turnRate = 2.9 * speedFactor * (1 - 0.35 * Math.abs(car.speed) / s.topSpeed) * grip;
   car.drifting = Math.abs(steer) === 1 && Math.abs(car.speed) > 200 && input.up;
   const turnBoost = car.drifting ? 1.35 : 1;
   car.angle += steer * turnRate * turnBoost * dt * Math.sign(car.speed || 1);

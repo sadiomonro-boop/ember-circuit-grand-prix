@@ -26,6 +26,8 @@ export function createInput(canvas, onAction) {
     else if (e.code === 'KeyP' || e.code === 'Escape') onAction('pause');
     else if (e.code === 'KeyM') onAction('mute');
     else if (e.code === 'KeyR') onAction('restart');
+    else if (e.code === 'ArrowLeft') onAction('prevCar');
+    else if (e.code === 'ArrowRight') onAction('nextCar');
   });
   window.addEventListener('keyup', (e) => {
     keys.delete(e.code);

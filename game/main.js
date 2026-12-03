@@ -4,7 +4,7 @@
 // mid-shot).
 
 import { buildTrack, nearestSampleAbsolute } from './track.js';
-import { createCar, updatePlayerCar, kmh, MAX_SPEED } from './car.js';
+import { createCar, updatePlayerCar, kmh, CAR_STATS } from './car.js';
 import { updateRival } from './rivals.js';
 import {
   createRace, beginCountdown, updateCountdown, checkLap, finishRace,
@@ -21,23 +21,31 @@ const ctx = canvas.getContext('2d');
 const track = buildTrack();
 
 const CAR_DEFS = [
-  { name: 'YOU', color: '#ff9f1c', accent: '#ffd23f', number: 7, shape: 'sleek', pace: 1.0, laneBase: 0, lanePhase: 0, blurb: 'balanced' },
-  { name: 'VEX', color: '#2ec4b6', accent: '#9bf6e8', number: 12, shape: 'boxy', pace: 0.97, laneBase: -14, lanePhase: 1.3, blurb: 'quick starter' },
-  { name: 'NOVA', color: '#9b5de5', accent: '#d0a2f7', number: 23, shape: 'fin', pace: 0.95, laneBase: 14, lanePhase: 2.6, blurb: 'late braker' },
-  { name: 'JUNO', color: '#43aa5b', accent: '#a7e8b6', number: 44, shape: 'wedge', pace: 0.925, laneBase: 0, lanePhase: 4.1, blurb: 'steady' },
+  { name: 'YOU', color: '#ff9f1c', accent: '#ffd23f', number: 7, shape: 'sleek', pace: 1.0, laneBase: 0, lanePhase: 0, blurb: 'balanced', stats: CAR_STATS.YOU },
+  { name: 'VEX', color: '#2ec4b6', accent: '#9bf6e8', number: 12, shape: 'boxy', pace: 0.97, laneBase: -14, lanePhase: 1.3, blurb: 'quick starter', stats: CAR_STATS.VEX },
+  { name: 'NOVA', color: '#9b5de5', accent: '#d0a2f7', number: 23, shape: 'fin', pace: 0.95, laneBase: 14, lanePhase: 2.6, blurb: 'late braker', stats: CAR_STATS.NOVA },
+  { name: 'JUNO', color: '#43aa5b', accent: '#a7e8b6', number: 44, shape: 'wedge', pace: 0.925, laneBase: 0, lanePhase: 4.1, blurb: 'steady', stats: CAR_STATS.JUNO },
 ];
 
 let cars = [];
 let player = null;
+let selectedCar = 0; // title-screen pick; 0 is the amber coupe, the default.
 let race = createRace();
 let fx = createFx();
 const audio = createAudio();
 let frozen = false;
 let time = 0;
 
+// Pick which car the player drives. The grid order never changes; only the
+// player seat moves, so the rivals, the track and the race rules are the same.
+function selectCar(i) {
+  selectedCar = ((i % cars.length) + cars.length) % cars.length;
+  player = cars[selectedCar];
+}
+
 function resetCars() {
   cars = CAR_DEFS.map((def, i) => createCar(def, track, i));
-  player = cars[0];
+  player = cars[selectedCar];
 }
 
 function resetRace() {
@@ -51,6 +59,7 @@ function startRace() {
   resetRace();
   beginCountdown(race);
   audio.ensure();
+  audio.beep(440, 0.14); // the "3" beep: the countdown opens on it.
 }
 
 function handleAction(action, data) {
@@ -58,6 +67,10 @@ function handleAction(action, data) {
   if (action === 'confirm') {
     if (race.state === 'title' || race.state === 'finish') startRace();
     else if (race.state === 'paused') race.state = race.pausedFrom || 'racing';
+  } else if (action === 'prevCar') {
+    if (race.state === 'title') selectCar(selectedCar - 1);
+  } else if (action === 'nextCar') {
+    if (race.state === 'title') selectCar(selectedCar + 1);
   } else if (action === 'pause') {
     if (race.state === 'racing') { race.pausedFrom = 'racing'; race.state = 'paused'; }
     else if (race.state === 'countdown') { race.pausedFrom = 'countdown'; race.state = 'paused'; }
@@ -68,9 +81,14 @@ function handleAction(action, data) {
     if (race.state !== 'title') startRace();
   } else if (action === 'click' && data) {
     const { x, y } = data;
-    if (race.state === 'title' && x > 530 && x < 750 && y > 520 && y < 572) startRace();
-    else if (race.state === 'finish') startRace();
-    else if (race.state === 'title') startRace();
+    if (race.state === 'title') {
+      // A click on a car box picks that car; anywhere else starts the race.
+      for (let i = 0; i < 4; i++) {
+        const bx = 640 - 210 + i * 140;
+        if (x > bx - 42 && x < bx + 42 && y > 250 && y < 290) { selectCar(i); return; }
+      }
+      startRace();
+    } else if (race.state === 'finish') startRace();
   }
 }
 
@@ -105,8 +123,9 @@ function collideCars(dt) {
 function update(dt) {
   time += dt;
   if (race.state === 'countdown') {
-    const res = updateCountdown(race, dt, (f) => audio.beep(f, 0.14));
-    if (res === 'go') audio.beep(880, 0.35);
+    // One beep per light: "3" beeped in startRace, "2"/"1" here at 440 Hz,
+    // and a single 880 Hz GO when the lights go out.
+    updateCountdown(race, dt, (f) => audio.beep(f, 0.14));
     return;
   }
   if (race.state !== 'racing') return;
@@ -116,7 +135,7 @@ function update(dt) {
     addSkid: (x, y, a) => addSkid(fx, x, y, a),
     addSparks: (x, y, n) => { for (let i = 0; i < n; i++) fx.sparks.push({ x, y, vx: (Math.random() - 0.5) * 220, vy: (Math.random() - 0.5) * 220, life: 0.5 }); },
     addDust: (x, y) => fx.dust.push({ x, y, r: 5, life: 0.7 }),
-  });
+  }, player.stats);
   if (player.scraped) audio.beep(140, 0.08);
 
   for (const c of cars) {
@@ -138,7 +157,7 @@ function update(dt) {
   }
   player.prevIdx = player.idx;
   updateFx(fx, dt);
-  audio.setEngine(Math.abs(player.speed) / MAX_SPEED, player.drifting, true);
+  audio.setEngine(Math.abs(player.speed) / player.stats.topSpeed, player.drifting, true);
 }
 
 function render() {
@@ -146,7 +165,7 @@ function render() {
   if (race.state === 'racing' || race.state === 'countdown' || race.state === 'paused') {
     drawHUD(ctx, race, cars, player, audio.muted, track.count);
   }
-  if (race.state === 'title') drawTitle(ctx, cars);
+  if (race.state === 'title') drawTitle(ctx, cars, selectedCar);
   else if (race.state === 'countdown') drawCountdown(ctx, race);
   else if (race.state === 'paused') drawPaused(ctx);
   else if (race.state === 'finish') drawFinish(ctx, race);
@@ -169,10 +188,10 @@ function applyShot(shot) {
     race.lapStart = 19.7;
     race.bestLap = 18.4;
     race.lastLap = 18.9;
-    placeStaged(0, 0.55, 1, 235);
-    placeStaged(1, 0.565, 1, 245);
-    placeStaged(2, 0.52, 1, 225);
-    placeStaged(3, 0.47, 1, 215);
+    placeCar(0, 0.55, 1, 235);
+    placeCar(1, 0.60, 1, 245);
+    placeCar(2, 0.52, 1, 225);
+    placeCar(3, 0.47, 1, 215);
   } else if (shot === 'drift') {
     resetRace();
     race.state = 'racing';
@@ -180,21 +199,24 @@ function applyShot(shot) {
     race.lapStart = 18.9;
     race.bestLap = 17.9;
     race.lastLap = 18.9;
-    const hairpin = nearestSampleAbsolute(track, 150, 430);
-    placeStaged(0, hairpin / track.count, 1, 205);
+    // Drift staged on the top S-curve, mid-frame, not the left-edge hairpin:
+    // the car sits near the centre of the frame with its skid arc trailing
+    // back through the curve behind it.
+    const corner = nearestSampleAbsolute(track, 700, 205);
+    placeCar(0, corner / track.count, 1, 205);
     player.slide = 0.38;
     player.steerVis = 0.35;
-    // Pre-seed a skid arc through the hairpin behind the player.
-    for (let k = 1; k <= 26; k++) {
-      const s = track.samples[(hairpin - k * 3 + track.count * 2) % track.count];
+    // Pre-seed a long skid arc through the curve behind the player.
+    for (let k = 1; k <= 40; k++) {
+      const s = track.samples[(corner - k * 3 + track.count * 2) % track.count];
       const px = -Math.sin(s.angle);
       const py = Math.cos(s.angle);
       addSkid(fx, s.x + px * 8, s.y + py * 8, s.angle);
       addSkid(fx, s.x - px * 8, s.y - py * 8, s.angle);
     }
-    placeStaged(1, (hairpin + 26) / track.count, 1, 185);
-    placeStaged(2, (hairpin - 55) / track.count, 1, 195);
-    placeStaged(3, (hairpin - 110) / track.count, 1, 175);
+    placeCar(1, (corner + 26) / track.count, 1, 185);
+    placeCar(2, (corner - 55) / track.count, 1, 195);
+    placeCar(3, (corner - 110) / track.count, 1, 175);
   } else if (shot === 'finish') {
     resetRace();
     race.state = 'finish';
@@ -215,7 +237,7 @@ function applyShot(shot) {
   }
 }
 
-function placeStaged(carIdx, frac, lap, speed) {
+function placeCar(carIdx, frac, lap, speed) {
   const c = cars[carIdx];
   const idx = (((Math.round(frac * track.count) % track.count) + track.count) % track.count);
   const s = track.samples[idx];
@@ -237,6 +259,9 @@ applyShot(new URLSearchParams(window.location.search).get('shot'));
 window.__ember = {
   track: track.samples.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), angle: +s.angle.toFixed(3) })),
   trackCount: track.count,
+  get selectedCar() { return selectedCar; },
+  get playerName() { return player.name; },
+  get playerStats() { return { ...player.stats }; },
   get state() {
     return {
       raceState: race.state,
@@ -246,7 +271,7 @@ window.__ember = {
       cars: cars.map((c) => ({
         name: c.name, x: Math.round(c.x), y: Math.round(c.y),
         angle: +c.angle.toFixed(3), speed: Math.round(c.speed),
-        idx: c.idx, lap: c.lap, gate: c.gate, offTrack: c.offTrack,
+        idx: c.idx, lap: c.lap, gate: c.gate, offTrack: c.offTrack, drifting: c.drifting,
       })),
     };
   },

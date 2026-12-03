@@ -32,10 +32,12 @@ export function updateRival(car, track, playerProgress, dt, fx, time) {
   target *= car.pace;
 
   // Rubber-banding: a rival far behind the player gets a little faster, a
-  // rival far ahead gets a little slower. Capped so it never looks rigged.
+  // rival far ahead gets a little slower. The gap is in track samples
+  // (600 a lap, a ~50 s race), so 150 samples is about a quarter of a lap:
+  // close enough to trigger every race, capped so it never looks rigged.
   const gap = playerProgress - (car.lap * track.count + car.idx);
-  if (gap > 420) target *= 1.07;
-  else if (gap < -420) target *= 0.93;
+  if (gap > 150) target *= 1.10;
+  else if (gap < -150) target *= 0.90;
 
   if (car.offTrack) target = Math.min(target, 90);
 

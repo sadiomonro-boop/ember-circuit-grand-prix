@@ -45,9 +45,10 @@ export function updateFx(fx, dt) {
 }
 
 function drawFx(ctx, fx) {
-  // Skid marks: short dark dashes laid along the drift.
-  ctx.strokeStyle = 'rgba(20, 18, 22, 0.55)';
-  ctx.lineWidth = 3;
+  // Skid marks: short dark dashes laid along the drift, thick enough to
+  // read when the screenshot is shrunk to contact-sheet size.
+  ctx.strokeStyle = 'rgba(20, 18, 22, 0.75)';
+  ctx.lineWidth = 5;
   ctx.lineCap = 'round';
   for (const s of fx.skids) {
     ctx.globalAlpha = Math.min(1, s.life);
